@@ -1,0 +1,77 @@
+{% set T='one-tick' %}{% set W='wider' %}
+# Wait or cross? When passive orders pay off
+
+When the spread is a single tick, the state of the order book matters for whether to wait. Across nine one-tick stocks, a small order that waited up to 60 seconds saved {{ n.v('saving_obi',grp=T,obi_bucket=4) }} basis points (bps) against crossing at once when its own side of the book was thin, and lost {{ n.v('saving_obi',grp=T,obi_bucket=0).replace('−','') }} bps when its own side was crowded. In eleven stocks with wider spreads, waiting was cheaper on average in every state.
+
+Exchange fees can weaken the case for crossing, and this is one day of US data. It demonstrates a method rather than a general result.
+
+## The question
+
+A trader who wants to buy can cross the spread and trade now, or join the queue at the best bid. Waiting earns the spread if the order fills. If it does not, the price has often moved away and the trader pays more later. This trade-off between fill probability and adverse selection is known to depend on order book imbalance (OBI), which compares the shares waiting on each side of the book. This note asks what it means for total cost.
+
+## Data and method
+
+The source is one full day of Nasdaq TotalView-ITCH messages, 9 December 2025: {{ '{:,.0f}'.format(messages/1e6) }} million messages, of which {{ '{:,.0f}'.format(events/1e6) }} million concern the 20 stocks studied. The list was fixed before any result was seen. Each book was rebuilt order by order.
+
+- **Groups.** Stocks with a time-weighted average spread below 1.5 ticks are "one-tick" ({{ groups[T]|join(', ') }}). The rest are "wider" ({{ groups[W]|join(', ') }}).
+- **Simulated orders.** In every 15-second slot, one buy and one sell order of about USD 5,000 joins the back of the queue at the best price: {{ '{:,}'.format(placed) }} orders in total.
+- **Fills.** An order fills only when every displayed share ahead of it has gone and enough shares then trade at its price, or when the market trades through its price.
+- **Cost.** Everything is measured from the midpoint at placement. A filled order earns half the spread. An unfilled order crosses after 60 seconds at the price then available. The *saving* is the cost of crossing immediately minus the cost of waiting.
+- **Imbalance.** OBI is measured at the best price from the trader's side. It is positive when the trader's own side is the thin one. It is split into five equal ranges.
+- **Uncertainty.** The 95% intervals resample stocks and 15-minute blocks, because orders placed close together are not independent. Every stock has equal weight.
+
+## Result 1: imbalance matters most when the spread is one tick
+
+<figure><img src="figures/passive_obi.svg"><figcaption>Figure 1. Fill rate and saving by order book imbalance at placement. Bars show 95% intervals.</figcaption></figure>
+
+In one-tick stocks the fill rate rises from {{ n.pct('fill_obi',grp=T,obi_bucket=0) }} when our side is crowded to {{ n.pct('fill_obi',grp=T,obi_bucket=4) }} when it is thin. The saving moves with it, from {{ n.v('saving_obi',grp=T,obi_bucket=0) }} bps ({{ n.ci('saving_obi',grp=T,obi_bucket=0) }}) to {{ n.v('saving_obi',grp=T,obi_bucket=4) }} bps ({{ n.ci('saving_obi',grp=T,obi_bucket=4) }}).
+
+Unfilled orders explain the loss. A crowded bid means a long queue and a price more likely to rise. Orders that never filled cost {{ n.v('unfilled_obi',1,grp=T,obi_bucket=0) }} bps in that state, against {{ n.v('cross',1,grp=T) }} bps for crossing at the start.
+
+In wider stocks the pattern is much weaker. Waiting saved {{ n.v('saving',grp=W) }} bps on average ({{ n.ci('saving',grp=W) }}), with a positive interval in all five states.
+
+## Result 2: queue length tells a similar story
+
+<figure><img src="figures/passive_queue.svg"><figcaption>Figure 2. The same outcomes by number of shares ahead in the queue, in quartiles within each stock.</figcaption></figure>
+
+In one-tick stocks, joining one of the shortest queues saved {{ n.v('saving_queue',grp=T,queue_quartile=1) }} bps. Behind the longest, the result was {{ n.v('saving_queue',grp=T,queue_quartile=4) }} bps, which cannot be told apart from zero. Queue length and imbalance overlap, so this is not independent confirmation.
+
+## Result 3: does it work as a rule?
+
+I learned the rule before noon and tested it after noon. For one-tick stocks the morning said: cross when OBI is in the two most crowded ranges, otherwise wait. For wider stocks it said always wait.
+
+| Afternoon saving against always crossing, bps | Always wait | Rule | Difference (95% interval) |
+|---|---|---|---|
+| One-tick stocks | {{ n.v('rule',grp=T,policy='always wait') }} | {{ n.v('rule',grp=T,policy='rule') }} | {{ n.v('rule',grp=T,policy='rule minus always wait') }} ({{ n.ci('rule',grp=T,policy='rule minus always wait') }}) |
+| Wider stocks | {{ n.v('rule',grp=W,policy='always wait') }} | {{ n.v('rule',grp=W,policy='rule') }} | same rule |
+
+The gain held up in the afternoon, but it is small, and one afternoon is a light test. The stock groups also use the full day's spread.
+
+## Fees can change the answer
+
+The results above exclude fees. On venues that charge takers and pay makers, a passive fill is worth more. The table adds an illustrative gap between the two, in cents per share, for one-tick stocks.
+
+| Saving from waiting, bps | Our side most crowded | Second most crowded | Balanced |
+|---|---|---|---|
+{% for f in ['no fees','0.3 cents','0.5 cents'] %}
+| {{ f|capitalize }} | {{ n.v('fees',grp=T,obi_bucket=0,fee=f) }} ({{ n.ci('fees',grp=T,obi_bucket=0,fee=f) }}) | {{ n.v('fees',grp=T,obi_bucket=1,fee=f) }} ({{ n.ci('fees',grp=T,obi_bucket=1,fee=f) }}) | {{ n.v('fees',grp=T,obi_bucket=2,fee=f) }} ({{ n.ci('fees',grp=T,obi_bucket=2,fee=f) }}) |
+{% endfor %}
+
+With a gap of 0.3 cents, the loss in the most crowded state is no longer clearly different from zero, and in the second state waiting looks better. The ranking of states survives. The point where crossing becomes better depends on the fee schedule.
+
+## Further checks
+
+- **Shorter horizon.** The fill pattern also holds within one second. In one-tick stocks, {{ n.pct('fill1_obi',grp=T,obi_bucket=0) }} of orders fill that quickly when our side is crowded and {{ n.pct('fill1_obi',grp=T,obi_bucket=4) }} when it is thin.
+- **Price moves after a fill.** In one-tick stocks, the midpoint 10 seconds after a fill was about {{ n.v('after',1,grp=T).replace('−','') }} bps worse than the fill price, whatever the imbalance at placement. The difference between states therefore comes from missed fills, not from worse fills.
+- **Two-tick spreads.** Across all stocks, orders placed at a two-tick spread saved {{ n.v('saving_spread',spread_bucket=2) }} bps ({{ n.ci('saving_spread',spread_bucket=2) }}), against {{ n.v('saving_spread',spread_bucket=1) }} bps ({{ n.ci('saving_spread',spread_bucket=1) }}) at one tick. The sample was too thin to split this further by imbalance.
+
+## Limits
+
+- **One day, 20 large US stocks.** The intervals do not cover differences between days.
+- **Nasdaq's book only.** Better prices may have been available on other US venues, which affects both imbalance and crossing costs.
+- **No market impact.** Simulated orders are small and assumed not to change what others do. For {{ '%.0f'|format(short[T]) }}% of orders in one-tick stocks and {{ '%.0f'|format(short[W]) }}% in wider ones, the best opposite price did not show enough shares to cover the order, so the cost of crossing is understated there.
+- **No reaction.** Orders wait for 60 seconds without being moved. Real algorithms reprice, which could reduce the cost of missed fills.
+
+## Next steps
+
+The most useful extension is more trading days, which would show how stable the results are. After that: a consolidated quote across venues, a closer look at two-tick spreads, and a comparison with orders placed at the midpoint.

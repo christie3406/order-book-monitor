@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Order book quality monitor, {{ date }}</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;color:#191919;background:#f6f6f6;margin:0}
+main{max-width:1040px;margin:auto;padding:28px 20px 60px}
+h1{font-size:26px;margin:0}h2{font-size:18px;margin:34px 0 4px}p{margin:4px 0 12px;max-width:75ch}
+.sub,.note{color:#666}.note{font-size:13px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:20px 0}
+.tile,.card{background:#fff;border:1px solid #e6e6e6;border-radius:8px;padding:14px 16px}
+.tile b{display:block;font-size:25px;font-weight:600}.tile span{color:#666;font-size:13px}
+.card{overflow-x:auto}.card svg{width:100%;height:auto;display:block}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}
+@media(max-width:480px){.two{grid-template-columns:1fr}}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 8px;text-align:right;border-bottom:1px solid #eee;white-space:nowrap}
+th{font-weight:600;border-color:#191919;white-space:normal;vertical-align:bottom}
+th:first-child,td:first-child{text-align:left}
+</style></head><body><main>
+<h1>Order book quality monitor</h1>
+<p class="sub">{{ stocks|length }} Nasdaq-listed stocks, {{ date }}, 09:30–16:00 New York time. Nasdaq's own order book only.</p>
+<div class="tiles">
+<div class="tile"><b>{{ n.med('spread_bps') }} bps</b><span>median quoted spread</span></div>
+<div class="tile"><b>{{ n.med('effective_bps') }} bps</b><span>median effective spread paid</span></div>
+<div class="tile"><b>{{ n.med('share_cancelled_unfilled',0,100) }}%</b><span>of orders cancelled or replaced unfilled (median)</span></div>
+<div class="tile"><b>{{ n.med('closing_share',0,100) }}%</b><span>of volume in the closing auction (median)</span></div>
+</div>
+<h2>Trading costs</h2>
+<p>The quoted spread is what the book shows. The effective spread is what trades against displayed orders actually paid. It splits into price impact (the move over the next 10 seconds) and the realised spread left for the liquidity provider.</p>
+<div class="two"><div class="card">{{ svg('spreads.svg') }}</div><div class="card">{{ svg('costs.svg') }}</div></div>
+<p class="note">Costs are dollar-weighted, so a few large trades can dominate. Intel's impact is lifted by large trades in the first seconds after the open.</p>
+<h2>Through the day</h2>
+<div class="card">{{ svg('intraday.svg') }}</div>
+<h2>Where volume trades</h2>
+<div class="card">{{ svg('volume.svg') }}</div>
+<h2>Waiting or crossing the spread</h2>
+<p>Outcome of {{ '{:,}'.format(placed) }} small simulated orders placed at the best price. “Our side thin” means fewer shares are waiting with us than against us. Bars show 95% intervals.</p>
+<div class="card">{{ svg('passive_obi.svg') }}</div>
+<h2>All stocks</h2>
+<div class="card"><table><thead><tr><th>Stock</th><th>Price, USD</th><th>Spread, ticks</th><th>Spread, bps</th><th>Time at one tick</th><th>Size at best, USD</th><th>Effective, bps</th><th>Impact, bps</th><th>Orders per filled order</th><th>Cancelled within 0.1 s</th><th>Hidden share</th><th>Closing auction</th></tr></thead><tbody>
+{% for s in stocks.itertuples() %}
+<tr><td>{{ s.symbol }}</td><td>{{ '%.2f'|format(s.avg_price) }}</td><td>{{ '%.1f'|format(s.spread_ticks) }}</td><td>{{ '%.2f'|format(s.spread_bps) }}</td><td>{{ '%.0f'|format(s.share_at_one_tick*100) }}%</td><td>{{ '{:,.0f}'.format(s.touch_usd) }}</td><td>{{ '%.2f'|format(s.effective_bps) }}</td><td>{{ '%.2f'|format(s.impact_bps) }}</td><td>{{ '%.0f'|format(s.orders_per_filled_order) }}</td><td>{{ '%.0f'|format(s.share_cancelled_100ms*100) }}%</td><td>{{ '%.0f'|format(s.hidden_share*100) }}%</td><td>{{ '%.0f'|format(s.closing_share*100) }}%</td></tr>
+{% endfor %}
+</tbody></table></div>
+<p class="note">Size at best is the average of the two sides. Hidden share is of continuous trading; closing auction is of all Nasdaq volume. Cancelled includes replaced. Data: Nasdaq TotalView-ITCH 5.0 sample file.</p>
+</main></body></html>

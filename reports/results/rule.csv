@@ -1,0 +1,7 @@
+grp,mean,lo,hi,n,stocks,policy,cross_buckets
+one-tick,0.169335,0.0502289,0.290913,17190,9,always wait,"0,1"
+wider,0.344033,0.241619,0.449223,21010,11,always wait,none
+one-tick,0.274577,0.153518,0.42441,17190,9,rule,"0,1"
+wider,0.344033,0.241619,0.449223,21010,11,rule,none
+one-tick,0.105243,0.0209356,0.20456,17190,9,rule minus always wait,"0,1"
+wider,0,0,0,21010,11,rule minus always wait,none
